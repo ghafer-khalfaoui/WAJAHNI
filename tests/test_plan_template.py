@@ -85,3 +85,22 @@ def test_two_different_real_prerequisites_still_warn():
 def test_no_prerequisite_in_one_table_and_a_course_in_another_still_warns():
     result = parse_items(_two_tables("-", "TS201"))
     assert any("TS301: prerequisites differ" in w for w in result["warnings"])
+
+
+# ---- chat wording of the BSC001 stage (D-007)
+
+def test_chat_explains_bsc001_in_words_and_leaves_other_notes_alone():
+    from types import SimpleNamespace
+
+    from app.services.chat_router import format_prerequisites
+
+    def course(note):
+        return SimpleNamespace(code="CE461", name="Robotics", prerequisite_note=note)
+
+    text = format_prerequisites(course("BSC001"), [])
+    assert "BSC001" in text
+    assert "first part of the bachelor" in text and "Germany" in text  # the owner's explanation, in words
+    mixed = format_prerequisites(course("Placement test; BSC001"), [])
+    assert "Placement test" in mixed and "first part of the bachelor" in mixed
+    plain = format_prerequisites(course("Placement test"), [])
+    assert "Other conditions listed: Placement test." in plain and "Germany" not in plain

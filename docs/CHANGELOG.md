@@ -60,3 +60,4 @@
 - Fixed: courses with an unreadable credit cell were silently dropped by the program parser (WJ-032). `parse_items`/`parse_plan_pdf` take `fallback_credits`; `scripts/build_gju_program.py` passes the CS catalog and its two unreachable fallback branches are gone. Each fallback use is a review warning.
 - Added: `tests/test_plan_template.py` (first tests of `plan_template.py`). Suite here: 84 pass, 27 skipped (DB tests need `WAJAHNI_TEST_DB_URL`).
 - Fixed (WJ-033): a prerequisite cell that holds only plain-text conditions (BSC001) no longer triggers "prerequisites differ between tables" and is kept in `prerequisite_note`. Real disagreements (two different courses, or "-" versus a course) still warn. 3 new tests; suite: 87 pass, 27 skipped.
+- Added: chat explains the BSC001 condition in words (`CONDITION_MEANINGS`); other notes unchanged. Suite: 88 pass, 27 skipped.

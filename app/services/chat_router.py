@@ -119,8 +119,21 @@ def format_prerequisites(course: Course, details: list[tuple[Course, bool, int |
     if corequisites:
         text += f" Corequisite (can be taken at the same time): {', '.join(_label(c) for c in corequisites)}."
     if course.prerequisite_note:
-        text += f" Other conditions listed: {course.prerequisite_note}."
+        text += f" Other conditions listed: {_explain_conditions(course.prerequisite_note)}."
     return text
+
+
+# Plain-text conditions that are not courses, with what they mean (D-007, from the owner).
+CONDITION_MEANINGS = {
+    "BSC001": "the first part of the bachelor at GJU (3 or 4 years in Jordan, depending on the major), "
+              "needed before the courses of the exchange semester in Germany",
+}
+
+
+def _explain_conditions(note: str) -> str:
+    """'Placement test; BSC001' -> 'Placement test; BSC001 (the first part of the bachelor ...)'."""
+    parts = [p.strip() for p in note.split(";") if p.strip()]
+    return "; ".join(f"{p} ({CONDITION_MEANINGS[p]})" if p in CONDITION_MEANINGS else p for p in parts)
 
 
 ELECTIVE_WORDS = {"elective", "electives", "optional"}
