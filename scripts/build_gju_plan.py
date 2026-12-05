@@ -39,7 +39,7 @@ GROUP_INFO = {
 def add_program(data: dict) -> dict:
     """Add the `program` and `program_courses` parts (new format) derived from each course's plan_groups."""
     data["program"] = {
-        "code": "cs", "name": "B.Sc. Computer Science", "school": "School of Computing",
+        "code": "cs", "name": "Computer Science", "school": "School of Computing",
         "degree": "B.Sc.", "plan_version": "2023-2024", "kind": "regular",
     }
     data["program_courses"] = [

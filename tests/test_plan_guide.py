@@ -235,7 +235,7 @@ def test_api_asks_for_the_track_when_tracks_differ(client):
 @needs_db
 def test_api_year_one_is_shared_by_all_tracks(client):
     body = ask(client, "what do I take in the first year first semester?")
-    assert body["status"] == "answered" and "all tracks" in body["answer"].lower()
+    assert body["status"] == "answered" and "computer science" in body["answer"].lower()
     assert "CS116" in body["answer"]
 
 

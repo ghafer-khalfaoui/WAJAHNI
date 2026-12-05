@@ -7,12 +7,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.schemas.chat import ChatResponse, SourceRef
 from app.services.academic import list_plan_entries
+from app.services.program_resolver import detect_program_track, resolve_program, track_title
 
 ORDINALS = {"first": 1, "1st": 1, "one": 1, "1": 1, "second": 2, "2nd": 2, "two": 2, "2": 2,
             "third": 3, "3rd": 3, "three": 3, "3": 3, "fourth": 4, "4th": 4, "four": 4, "4": 4,
             "fifth": 5, "5th": 5, "five": 5, "5": 5}
 SEMESTER_NUMBERS = {1: "first", 2: "second"}
-TRACK_TITLES = {"cybersecurity": "Cybersecurity", "data-science": "Data Science", "general": "General"}
 UNVERIFIED_NOTE = "Note: this data has not been verified against the official source yet."
 GUIDE_NOTE = ("This is the suggested order from the official study-plan guide; it does not include remedial "
               "courses and the real order can depend on your situation.")
@@ -68,11 +68,19 @@ def _describe_semester(rows) -> tuple[str, int]:
     return "; ".join(parts), total
 
 
-async def answer_plan(db: AsyncSession, university_id: int, message: str, track: str | None) -> ChatResponse | None:
+def _ask(text: str) -> ChatResponse:
+    return ChatResponse(answer=text, status="needs_clarification", sources=[], data_verified=True)
+
+
+async def answer_plan(db: AsyncSession, university_id: int, message: str) -> ChatResponse | None:
     year, semester = extract_year_semester(message)
     if year is None:
         return None
-    rows = await list_plan_entries(db, university_id, year, semester, track)
+    choice = await resolve_program(db, university_id, message)
+    if choice.program is None:
+        return _ask(choice.ask) if choice.ask else None
+    program = choice.program
+    rows = await list_plan_entries(db, university_id, year, semester, None, program.id)
     if not rows:
         return None
     by_track: dict[str, dict[str, list]] = {}
@@ -82,30 +90,33 @@ async def answer_plan(db: AsyncSession, university_id: int, message: str, track:
     def signature(semesters):  # what the student would see, to compare tracks
         return {s: sorted((e.course_id or 0, e.label or "") for e, _ in r) for s, r in semesters.items()}
 
-    if track is None and len(by_track) > 1:
+    named = detect_program_track(list(by_track), message, program.name)
+    if len(named) == 1:
+        by_track = {named[0]: by_track[named[0]]}
+    elif len(by_track) > 1:
         first = signature(next(iter(by_track.values())))
-        if any(signature(v) != first for v in by_track.values()):
-            return ChatResponse(
-                answer=f"Year {year} is different in each track. Which track do you mean: General, Data Science "
-                       "or Cybersecurity?",
-                status="needs_clarification", sources=[], data_verified=True)
-        shown = {"all tracks": next(iter(by_track.values()))}
-    else:
-        shown = {TRACK_TITLES.get(t, t) + " track": v for t, v in by_track.items()}
+        if len(named) > 1 or any(signature(v) != first for v in by_track.values()):
+            options = ", ".join(track_title(t) for t in (named or by_track))
+            return _ask(f"Year {year} of {program.name} is different in each track. "
+                        f"Which track do you mean: {options}?")
+        by_track = {"all": next(iter(by_track.values()))}
 
+    kind_note = " (dual study)" if program.kind == "dual" else ""
     lines = []
-    for title, semesters in shown.items():
+    shown_rows = []
+    for track, semesters in by_track.items():
+        title = f"{program.name}{kind_note}" + ("" if track == "all" else f", {track_title(track)} track")
         for sem in ("first", "second", "summer"):
             if sem in semesters:
                 text, total = _describe_semester(semesters[sem])
-                lines.append(f"{title.capitalize() if title == 'all tracks' else title}, year {year}, "
-                             f"{sem} semester ({total} credit hours): {text}.")
-    entries = [e for e, _ in rows]
+                lines.append(f"{title}, year {year}, {sem} semester ({total} credit hours): {text}.")
+                shown_rows.extend(semesters[sem])
+    entries = [e for e, _ in shown_rows]
     verified = all(e.verified for e in entries)
-    sources = [SourceRef(type="plan", label=f"Study plan guide, year {year}", source=entries[0].source,
-                         verified=verified)]
+    label = f"{program.name} study plan {program.plan_version or ''}, year {year}".replace("  ", " ")
+    sources = [SourceRef(type="plan", label=label, source=entries[0].source, verified=verified)]
     seen = set()
-    for _, course in rows:
+    for _, course in shown_rows:
         if course is not None and course.code not in seen and len(seen) < 23:
             seen.add(course.code)
             sources.append(SourceRef(type="course", label=course.code, source=course.source,

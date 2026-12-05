@@ -7,7 +7,8 @@ from types import SimpleNamespace
 import pytest
 
 from app.services.academic import parse_academic_data
-from app.services.chat_router import detect_track, format_prerequisites
+from app.services.chat_router import format_prerequisites
+from app.services.program_resolver import detect_program_track
 from app.services.plan_parser import (
     build_plan, parse_course_blocks, parse_memberships, parse_prereq_text,
 )
@@ -187,10 +188,13 @@ def test_format_without_requirements():
 
 
 def test_detect_track():
-    assert detect_track({"cybersecurity", "track"}) == "cybersecurity"
-    assert detect_track({"data", "science", "track"}) == "data-science"
-    assert detect_track({"general"}) == "general"
-    assert detect_track({"track"}) is None
+    tracks = ["cybersecurity", "data-science", "general"]
+    assert detect_program_track(tracks, "cybersecurity track") == ["cybersecurity"]
+    assert detect_program_track(tracks, "the cyber track") == ["cybersecurity"]
+    assert detect_program_track(tracks, "data science track") == ["data-science"]
+    assert detect_program_track(tracks, "general") == ["general"]
+    assert detect_program_track(tracks, "track") == []
+    assert detect_program_track(["all"], "any track") == []
 
 
 # ---------- database + API (opt-in) ----------

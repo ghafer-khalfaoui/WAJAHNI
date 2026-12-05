@@ -17,11 +17,13 @@ from app.services.academic import (
     get_course,
     list_courses,
     list_instructors,
+    list_program_courses,
     list_prerequisite_details,
     list_prerequisites,
 )
 from app.services.calendar_answers import answer_calendar
 from app.services.plan_answers import answer_plan
+from app.services.program_resolver import detect_program_track, resolve_program, track_title
 
 COURSE_CODE_RE = re.compile(r"\b([A-Za-z]{2,5})\s?(\d{3,4}(?:[A-Za-z]\d)?)\b")  # CS223, CS 223, GERL201B1
 WORD_RE = re.compile(r"[A-Za-zÀ-ɏ؀-ۿ'’\-]+")
@@ -121,47 +123,40 @@ def format_prerequisites(course: Course, details: list[tuple[Course, bool, int |
     return text
 
 
-TRACK_NAMES = {"cybersecurity": "cybersecurity", "cyber": "cybersecurity", "datascience": "data-science",
-               "general": "general"}
-TRACK_TITLES = {"cybersecurity": "Cybersecurity", "data-science": "Data Science", "general": "General"}
 ELECTIVE_WORDS = {"elective", "electives", "optional"}
 
 
-def detect_track(words: set[str]) -> str | None:
-    for word, track in TRACK_NAMES.items():
-        if word in words:
-            return track
-    if "data" in words and "science" in words:
-        return "data-science"
-    return None
-
-
 async def _answer_track(db: AsyncSession, university_id: int, message: str) -> ChatResponse | None:
-    words = _words(message)
-    track = detect_track(words)
-    if track is None:
-        return _finish(
-            "Which track do you mean: General, Data Science or Cybersecurity?", "needs_clarification", []
-        )
-    wants_electives = bool(words & ELECTIVE_WORDS)
-    group = f"{'elective' if wants_electives else 'track'}-{track}"
-    courses = [c for c in await list_courses(db, university_id) if group in (c.plan_groups or [])]
+    """Track-specific compulsory or elective courses of one program (from its requirement tables)."""
+    choice = await resolve_program(db, university_id, message)
+    if choice.program is None:
+        return _finish(choice.ask, "needs_clarification", []) if choice.ask else None
+    program = choice.program
+    rows = await list_program_courses(db, university_id, program.id)
+    tracks = sorted({g.track for g, _ in rows if g.track})
+    if not tracks:
+        return None
+    named = detect_program_track(tracks, message, program.name)
+    if len(named) != 1:
+        options = ", ".join(track_title(t) for t in (named or tracks))
+        return _finish(f"{program.name} has several tracks. Which track do you mean: {options}?",
+                       "needs_clarification", [])
+    track = named[0]
+    wants_electives = bool(_words(message) & ELECTIVE_WORDS)
+    wanted = "elective" if wants_electives else "compulsory"
+    courses = sorted({c.code: c for g, c in rows if g.track == track and g.kind == wanted}.values(),
+                     key=lambda c: c.code)
     if not courses:
         return None
-    title = TRACK_TITLES[track]
+    title = f"{program.name}{' (dual study)' if program.kind == 'dual' else ''}, {track_title(track)} track"
     listing = "; ".join(f"{c.code} {c.name} ({c.credit_hours} cr.)" for c in courses)
     if wants_electives:
-        text = (
-            f"Elective courses listed for the {title} track (the plan asks for 12 credit hours of electives, "
-            f"and the plan notes electives are taken at a partner university in Germany): {listing}."
-        )
+        text = f"Elective courses listed for {title}: {listing}."
     else:
         total = sum(c.credit_hours for c in courses)
-        text = (
-            f"The {title} track has {len(courses)} special compulsory courses ({total} credit hours): {listing}. "
-            "You also take the common program, school and university courses that every Computer Science "
-            f"student takes. Ask for \"{title.lower()} electives\" to see the elective list."
-        )
+        text = (f"{title} has {len(courses)} track-specific compulsory courses ({total} credit hours): {listing}. "
+                "You also take the common program, school and university courses of the whole program. "
+                f"Ask for \"{track_title(track).lower()} electives\" to see the elective list.")
     return _finish(text, "answered", [_course_source(c) for c in courses][:24])
 
 
@@ -271,7 +266,7 @@ async def answer_question(
         if response.status == "answered" or words & (PREREQ_WORDS | COURSE_CUES):
             return response
     if "year" in words:
-        plan_answer = await answer_plan(db, university_id, message, detect_track(words))
+        plan_answer = await answer_plan(db, university_id, message)
         if plan_answer is not None:
             return plan_answer
     if words & {"track", "tracks"}:

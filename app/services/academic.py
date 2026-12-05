@@ -569,16 +569,34 @@ async def list_courses(db: AsyncSession, university_id: int, limit: int = 1000) 
     return list(result.scalars().all())
 
 
+async def list_programs(db: AsyncSession, university_id: int) -> list[Program]:
+    """All programs of one university, regular before dual."""
+    rows = (await db.execute(select(Program).where(Program.university_id == university_id))).scalars().all()
+    return sorted(rows, key=lambda p: (p.kind != "regular", p.name, p.code))
+
+
+async def programs_with_slots(db: AsyncSession, university_id: int) -> set[int]:
+    result = await db.execute(
+        select(PlanEntry.program_id)
+        .where(PlanEntry.university_id == university_id, PlanEntry.program_id.is_not(None))
+        .distinct()
+    )
+    return {row[0] for row in result.all()}
+
+
 async def list_plan_entries(
-    db: AsyncSession, university_id: int, year: int, semester: str | None = None, track: str | None = None
+    db: AsyncSession, university_id: int, year: int, semester: str | None = None, track: str | None = None,
+    program_id: int | None = None,
 ) -> list[tuple[PlanEntry, Course | None]]:
-    """Slots of the study-plan guide for one year (and optionally one semester / track), in table order."""
+    """Slots of the study-plan guide for one year (optionally one semester / track / program), in table order."""
     query = (
         select(PlanEntry, Course)
         .outerjoin(Course, Course.id == PlanEntry.course_id)
         .where(PlanEntry.university_id == university_id, PlanEntry.year == year)
         .order_by(PlanEntry.track, PlanEntry.position)
     )
+    if program_id is not None:
+        query = query.where(PlanEntry.program_id == program_id)
     if semester:
         query = query.where(PlanEntry.semester == semester)
     if track:
@@ -586,3 +604,16 @@ async def list_plan_entries(
     rows = (await db.execute(query)).all()
     order = {name: i for i, name in enumerate(SEMESTERS)}
     return sorted(((e, c) for e, c in rows), key=lambda r: (r[0].track, order.get(r[0].semester, 9), r[0].position))
+
+
+async def list_program_courses(
+    db: AsyncSession, university_id: int, program_id: int
+) -> list[tuple[ProgramCourse, Course]]:
+    """Requirement-table rows of one program with their courses."""
+    rows = (await db.execute(
+        select(ProgramCourse, Course)
+        .join(Course, Course.id == ProgramCourse.course_id)
+        .where(ProgramCourse.university_id == university_id, ProgramCourse.program_id == program_id)
+        .order_by(ProgramCourse.group_title, Course.code)
+    )).all()
+    return [(g, c) for g, c in rows]

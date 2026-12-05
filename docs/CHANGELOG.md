@@ -4,7 +4,7 @@
 - Added: multi-program model (`programs`, `program_courses`, `plan_entries.program_id`, migration c5f1a7d3e826). A course is stored once per university; which requirement table it sits in is stored per program.
 - Changed: importer replaces requirement rows and year/semester slots per program (only for tracks the file lists), keeps shared-course data from another file when it disagrees and reports it (`DIFFERENCES`), `--overwrite` replaces. Verified data still beats unverified.
 - Added: `app/services/plan_template.py` (table-based PDF parser), `scripts/build_gju_program.py`, 30 generated datasets in `datasets/gju/programs/`, CS dataset converted to the program format, `tests/test_programs.py`.
-- Not yet: program-aware chat answers.
+- Added (2026-12-05): program-aware chat answers (`program_resolver.py`), tests in `tests/test_programs.py`.
 
 ## 2026-10-22
 - Added: rule-based chat endpoint `POST /api/v1/chat/{domain}` (no AI model, $0). Answers course info, direct/full-chain prerequisites and staff office/phone/email from the structured tables, scoped to one university taken from the URL. Replaces the earlier mock stub (response schema changed: `answer`, `status`, `sources`, `data_verified`).
