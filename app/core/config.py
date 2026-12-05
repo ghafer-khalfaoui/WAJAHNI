@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     
+    # Creating a university through the API needs this secret in the X-Registration-Token header.
+    # Empty (the default) means the endpoint is closed. See docs/SECURITY_AND_PRIVACY.md.
+    TENANT_REGISTRATION_TOKEN: SecretStr = SecretStr("")
+
     # Relational Multi-Tenant Storage Connection Parameters
     POSTGRES_USER: str
     POSTGRES_PASSWORD: str

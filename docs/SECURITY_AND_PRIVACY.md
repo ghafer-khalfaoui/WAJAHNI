@@ -16,3 +16,9 @@ Prompt-injection tests, upload validation (no upload exists), dependency vulnera
 
 ## Staff directory data
 Instructor names, emails, phones and offices come from the university and are personal data. Real files live in the git-ignored `data/` folder, never in the public repo; tests use a synthetic fixture. The importer prints counts only. Before exposing contact details in chat answers, confirm the university publishes them and show only what is needed.
+
+## Creating universities (WJ-005, 2026-12-05)
+- `POST /api/auth/register-tenant` is closed unless `TENANT_REGISTRATION_TOKEN` is set in `.env` and the caller sends the same value in the `X-Registration-Token` header. Empty setting = closed. The answer is the same 403 for "closed" and "wrong token".
+- Preferred way: `python -m scripts.create_tenant` on your own machine; the password is typed at a hidden prompt (12+ characters) and never appears in shell history.
+- Domains are stored in lower case, so case cannot be used to take another university's domain.
+- Still not done: login rate limiting; password rules in the API; email/domain ownership checks (needed before any self-service sign-up).

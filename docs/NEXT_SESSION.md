@@ -80,3 +80,8 @@
 - NEXT ACTION: after the re-run, import logistics first (fewest doubts), read the DIFFERENCES lines, mark it ready in `study_plan_sources.json`, then accounting, nursing, ce, ee, pce.
 - Owner answers 2026-12-05: NEE101 = 3 credit hours; BSC001 = first part of the bachelor at GJU, prerequisite for the German exchange semester (D-007). Both fixed in code (second patch); datasets still need regenerating with `build_gju_program --all`, then re-review the ce, ee, pce warnings (the BSC001 ones should be gone).
 - Done: the chat explains BSC001 in words (`CONDITION_MEANINGS` in `chat_router.py`). Still to check: `ACC4999` (`BCS001`, probably a misspelling of BSC001) in the accounting PDF.
+
+## Update 2026-12-05 (WJ-005)
+- Done in code: tenant registration closed by default (D-008). Owner: `git am` the next patch; nothing to configure (leave `TENANT_REGISTRATION_TOKEN` empty). To create a university: `python -m scripts.create_tenant --name ... --domain ... --admin-username ... --admin-email ...`.
+- Test environment tip: a throwaway Postgres 16 can run here (no pgvector needed for the scratch-schema tests); `test_schema_drift` needs a migrated DB, so it stays an owner-side check.
+- NEXT: owner regenerates datasets and sends the output (see above). Then WJ-011 (cost guard) or the chat UI.

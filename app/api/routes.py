@@ -5,56 +5,37 @@ from sqlalchemy.future import select
 from google import genai
 
 from app.core.database import get_db
-from app.core.security import get_current_admin, SecurityService
+from app.core.security import get_current_admin, require_registration_token, SecurityService
 from app.core.config import settings
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.schemas.document import DocumentIngestRequest, DocumentIngestResponse
 from app.schemas.admin import TenantRegisterRequest, TenantRegisterResponse
 from app.models.university import University, AdminUser
 from app.models.document import DocumentChunk
+from app.services.tenants import TenantConflict, provision_tenant
 from app.services.vector_store import VectorStoreService
 
 router = APIRouter()
 client = genai.Client(api_key=settings.GEMINI_API_KEY)
 
-@router.post("/auth/register-tenant", response_model=TenantRegisterResponse, tags=["Authentication"])
+@router.post("/auth/register-tenant", response_model=TenantRegisterResponse, tags=["Authentication"],
+             dependencies=[Depends(require_registration_token)])
 async def register_new_tenant(request: TenantRegisterRequest, db: AsyncSession = Depends(get_db)):
     """
-    Provisions a new university tenant and securely hashes the primary admin credentials.
+    Provisions a new university tenant and its primary admin. Closed unless TENANT_REGISTRATION_TOKEN is set
+    and sent in the X-Registration-Token header (WJ-005).
     """
-    # Check if domain or username already exists
-    uni_check = await db.execute(select(University).filter_by(domain=request.domain))
-    if uni_check.scalars().first():
-        raise HTTPException(status_code=400, detail="A university with this domain already exists.")
-
-    admin_check = await db.execute(select(AdminUser).filter_by(username=request.admin_username))
-    if admin_check.scalars().first():
-        raise HTTPException(status_code=400, detail="Username is already taken.")
-
-    # 1. Create the University Tenant
-    new_uni = University(
-        name=request.university_name,
-        domain=request.domain,
-        primary_color=request.primary_color,
-        secondary_color=request.secondary_color
-    )
-    db.add(new_uni)
-    await db.flush() # Secure the new_uni.id before committing
-
-    # 2. Create the Admin User with safely hashed password
-    hashed_pwd = SecurityService.hash_password(request.admin_password)
-    new_admin = AdminUser(
-        university_id=new_uni.id,
-        username=request.admin_username,
-        email=request.admin_email,
-        hashed_password=hashed_pwd
-    )
-    db.add(new_admin)
-    await db.commit()
-
+    try:
+        university, admin = await provision_tenant(
+            db, university_name=request.university_name, domain=request.domain,
+            primary_color=request.primary_color, secondary_color=request.secondary_color,
+            admin_username=request.admin_username, admin_email=request.admin_email,
+            admin_password=request.admin_password)
+    except TenantConflict as conflict:
+        raise HTTPException(status_code=400, detail=str(conflict))
     return TenantRegisterResponse(
-        university_id=new_uni.id,
-        admin_id=new_admin.id,
+        university_id=university.id,
+        admin_id=admin.id,
         message=f"Successfully provisioned institutional tenant for {request.university_name}."
     )
 

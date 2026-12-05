@@ -11,10 +11,10 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 def _tables():
     import app.models  # noqa: F401  (registers every model)
     from app.models.academic import AcademicEvent, Course, CoursePrerequisite, Instructor, PlanEntry, Program, ProgramCourse
-    from app.models.university import University
+    from app.models.university import AdminUser, University
 
     return [
-        University.__table__, Course.__table__, CoursePrerequisite.__table__, Instructor.__table__,
+        University.__table__, AdminUser.__table__, Course.__table__, CoursePrerequisite.__table__, Instructor.__table__,
         AcademicEvent.__table__, Program.__table__, ProgramCourse.__table__, PlanEntry.__table__,
     ]
 

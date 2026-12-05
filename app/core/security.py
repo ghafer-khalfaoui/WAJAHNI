@@ -1,7 +1,8 @@
+import hmac
 import os
 from datetime import datetime, timedelta, timezone
 from typing import Optional
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 import jwt
 from passlib.context import CryptContext
@@ -51,3 +52,15 @@ async def get_current_admin(token: str = Depends(oauth2_scheme)) -> dict:
         return {"admin_id": admin_id, "role": role, "university_id": payload.get("university_id")}
     except jwt.PyJWTError:
         raise credentials_exception
+
+
+def require_registration_token(x_registration_token: Optional[str] = Header(default=None)) -> None:
+    """Gate for creating a university: the X-Registration-Token header must equal the configured secret.
+
+    An empty setting means "closed", so an empty header never matches it. The comparison is constant-time,
+    and the answer is the same whether the endpoint is closed or the token is wrong.
+    """
+    configured = settings.TENANT_REGISTRATION_TOKEN.get_secret_value()
+    sent = x_registration_token or ""
+    if not configured or not hmac.compare_digest(sent.encode("utf-8"), configured.encode("utf-8")):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tenant registration is not available.")
