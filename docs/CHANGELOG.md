@@ -55,3 +55,7 @@
 ## 2026-10-25 (later)
 - Added: `datasets/gju/study_plan_sources.json` (33 plan files across 8 schools: regular and dual-study, newest per program, known gaps listed) and `scripts/fetch_gju_plans.py` (polite 10 s delay, checks the file really is a PDF/Word file, `--zip` for attaching). Offline tests in `tests/test_fetch_plans.py` (81 non-DB tests pass). The site cannot be reached from the sandbox, so the downloader has NOT been run against the real site yet.
 - Changed: `scripts/fetch_gju.py` no longer downloads the old 2022/23 CS plan.
+
+## 2026-12-05
+- Fixed: courses with an unreadable credit cell were silently dropped by the program parser (WJ-032). `parse_items`/`parse_plan_pdf` take `fallback_credits`; `scripts/build_gju_program.py` passes the CS catalog and its two unreachable fallback branches are gone. Each fallback use is a review warning.
+- Added: `tests/test_plan_template.py` (first tests of `plan_template.py`). Suite here: 84 pass, 27 skipped (DB tests need `WAJAHNI_TEST_DB_URL`).

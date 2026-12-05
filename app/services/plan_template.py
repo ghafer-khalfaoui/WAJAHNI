@@ -146,7 +146,9 @@ def parse_row(raw: list) -> dict | None:
 # ---------------------------------------------------------------------------------------------
 
 class _Plan:
-    def __init__(self) -> None:
+    def __init__(self, fallback_credits: dict[str, int] | None = None) -> None:
+        # credit hours for courses whose credit cell cannot be read in this PDF (never overrides a read value)
+        self.fallback: dict[str, int] = fallback_credits or {}
         self.groups: list[dict] = []
         self.rows: dict[str, list[dict]] = defaultdict(list)  # code -> rows of the requirement tables
         self.guide_rows: dict[str, list[dict]] = defaultdict(list)  # code -> rows of the year/semester tables
@@ -155,9 +157,13 @@ class _Plan:
         self.warnings: list[str] = []
 
 
-def parse_items(items: list[tuple]) -> dict:
-    """items: ("text", line) | ("table", rows). See `finish` for the result."""
-    plan = _Plan()
+def parse_items(items: list[tuple], fallback_credits: dict[str, int] | None = None) -> dict:
+    """items: ("text", line) | ("table", rows). See `finish` for the result.
+
+    `fallback_credits` (code -> credit hours) is only used for a course whose credit cell is unreadable
+    in every table of this PDF; each use is reported in the warnings.
+    """
+    plan = _Plan(fallback_credits)
     mode = "preamble"  # preamble -> admission -> framework -> guide -> done
     scope: str | None = None
     group: dict | None = None
@@ -295,6 +301,8 @@ def parse_items(items: list[tuple]) -> dict:
                 sibling = plan.rows.get(row["code"][:-1] + "1") or plan.guide_rows.get(row["code"][:-1] + "1") or []
                 credit = next((r["credit"] for r in sibling if r["credit"] is not None), None)
             if credit is None:
+                credit = plan.fallback.get(row["code"])  # reported once per course, in `finish`
+            if credit is None:
                 plan.warnings.append(f"guide {track} year {year} {semester}: {row['code']} has no credit hours")
                 position -= 1
                 continue
@@ -337,9 +345,14 @@ def finish(plan: _Plan) -> dict:
             sib = plan.rows.get(code[:-1] + "1", []) + plan.guide_rows.get(code[:-1] + "1", [])
             name = name or next((r["name"].replace("B1-Track", "B2-Track") for r in sib if r["name"]), None)
             credit = credit if credit is not None else next((r["credit"] for r in sib if r["credit"] is not None), None)
+        from_fallback = credit is None and name is not None and code in plan.fallback
+        if from_fallback:
+            credit = plan.fallback[code]
         if name is None or credit is None:
             warnings.append(f"{code}: could not read {'a name' if name is None else 'credit hours'} from any table")
             continue
+        if from_fallback:
+            warnings.append(f"{code}: credit hours ({credit}) taken from the Computer Science plan, not from this PDF")
         if not primary:
             warnings.append(f"{code}: only in the year/semester guide, not in a requirement table")
         # real differences only: different credit hours, clearly different names, different prerequisite sets
@@ -427,5 +440,5 @@ def extract_items(pdf_path: str) -> list[tuple]:
     return items
 
 
-def parse_plan_pdf(pdf_path: str) -> dict:
-    return parse_items(extract_items(pdf_path))
+def parse_plan_pdf(pdf_path: str, fallback_credits: dict[str, int] | None = None) -> dict:
+    return parse_items(extract_items(pdf_path), fallback_credits)

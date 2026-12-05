@@ -71,3 +71,10 @@
 - NEXT ACTION: import the clean programs and review their `review_warnings` one by one (start: accounting, logistics, nursing, ce, ee, pce), then mark each ready in `study_plan_sources.json`.
 - Not done: gebc dual (scan PDF), gebc guide supplement, Energy Engineering (.docx 404), Management Sciences (no link). Warnings in arch, arch-dual, cee, translation, bida, gdmi need reading against the PDFs before these are called reliable. Everything imports as UNVERIFIED.
 - Owner (when ready): `git pull`, `alembic upgrade head` (b4e8d2a6c913 then c5f1a7d3e826), re-import the CS file, then the files in `datasets\gju\programs\` one by one. Read the "DIFFERENCES" lines the importer prints.
+
+## Update 2026-12-05 (session: parser warnings review)
+- Environment: this session's shell cannot reach gju.edu.jo (proxy 403), so the PDFs could not be read here; repo cloned read-only; changes are LOCAL ONLY until pushed. Tests: 84 pass, 27 skipped.
+- Reviewed `review_warnings` of logistics, accounting, nursing, pce, ee, ce. Found and fixed in code: unreadable credits dropped courses (WJ-032). Found, needs the owner: what `BSC001` means (WJ-033).
+- Owner steps: `git pull`; `python -m scripts.build_gju_program --all data\raw\gju\plans` (needs `pip install pdfplumber`); check that `NEE101` (and `EI101` in nursing) now appear with a "taken from the Computer Science plan" warning, and compare those 3 credit hours with the PDFs; then continue the review below.
+- Warnings still to judge against the PDFs (not auto-fixable): duplicated GERL slots (accounting, nursing), semester credit sums that disagree with the PDF (accounting y4s1, nursing y2s1/y4s2, pce y3s2/y4s2, ce cv-robotics y2s2), pce compulsory table 100 vs 94, ee GERL courses only in the guide, `ACC4999`/`MGT2103` prerequisites missing from their plans.
+- NEXT ACTION: after the re-run, import logistics first (fewest doubts), read the DIFFERENCES lines, mark it ready in `study_plan_sources.json`, then accounting, nursing, ce, ee, pce.

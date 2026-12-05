@@ -1,0 +1,52 @@
+"""plan_template.parse_items on a small synthetic plan (no PDF, no network, no database).
+
+The synthetic plan has one course (NEE101) whose credit cell cannot be read, like NEE101 in several
+real GJU PDFs. See docs/ISSUES.md WJ-029.
+"""
+from app.services.plan_template import parse_items
+
+ITEMS = [
+    ("text", "Framework for B.Sc. Degree in Testing"),
+    ("text", "1. University Requirements (6 credit hours)"),
+    ("table", [
+        ["TS101", "Intro", "3", "3", "3", "0", "F2F", "-"],
+        ["NEE101", "National Education in English", None, None, None, None, None, None],
+        ["Total", "6"],
+    ]),
+    ("text", "Study Plan Guide for a B.Sc. Degree in Testing"),
+    ("text", "First Year"),
+    ("text", "First Semester"),
+    ("table", [
+        ["TS101", "Intro", "3", "3", "3", "0", "F2F", "-"],
+        ["NEE101", "National Education in English", None, None, None, None, None, None],
+        ["Total", "6"],
+    ]),
+]
+
+
+def _codes(result):
+    return {c["code"] for c in result["courses"]}
+
+
+def test_unreadable_credit_without_a_fallback_leaves_the_course_out_and_says_so():
+    result = parse_items(ITEMS)
+    assert "NEE101" not in _codes(result)
+    assert any("NEE101" in w and "credit hours" in w for w in result["warnings"])
+
+
+def test_unreadable_credit_is_filled_from_the_fallback_and_reported():
+    result = parse_items(ITEMS, fallback_credits={"NEE101": 3})
+    course = next(c for c in result["courses"] if c["code"] == "NEE101")
+    assert course["credit_hours"] == 3
+    # the guide slot exists too, so the semester can show the course
+    assert [(e["code"], e["credit_hours"]) for e in result["plan_entries"]] == [("TS101", 3), ("NEE101", 3)]
+    # never silent: one warning says where the number came from
+    assert sum("NEE101" in w and "taken from" in w for w in result["warnings"]) == 1
+    # with the credit known, the PDF's own totals now agree (3 + 3 = 6) and no sum warning is left
+    assert not [w for w in result["warnings"] if "add up" in w]
+
+
+def test_the_fallback_never_overrides_a_credit_the_pdf_does_state():
+    result = parse_items(ITEMS, fallback_credits={"TS101": 9, "NEE101": 3})
+    assert next(c for c in result["courses"] if c["code"] == "TS101")["credit_hours"] == 3
+    assert not any("TS101" in w and "taken from" in w for w in result["warnings"])

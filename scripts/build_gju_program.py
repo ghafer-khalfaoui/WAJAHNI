@@ -40,19 +40,12 @@ def load_catalog() -> dict[str, dict]:
 
 
 def build(entry: dict, pdf: Path, catalog: dict[str, dict]) -> dict:
-    parsed = parse_plan_pdf(str(pdf))
+    # credits the PDF itself cannot give (e.g. NEE101) come from the CS catalog, reported by the parser;
+    # a course with no credit anywhere is left out of `courses` and named in the parser's warnings
+    parsed = parse_plan_pdf(str(pdf), fallback_credits={code: c["hours"] for code, c in catalog.items()})
     warnings = list(parsed["warnings"])
-    courses = []
-    for c in parsed["courses"]:
-        hours = c["credit_hours"]
-        if hours is None and c["code"] in catalog:
-            hours = catalog[c["code"]]["hours"]
-            warnings.append(f"{c['code']}: credit hours ({hours}) taken from the Computer Science plan, not from this PDF")
-        if hours is None:
-            warnings.append(f"{c['code']}: no credit hours anywhere, course left out")
-            continue
-        courses.append({"code": c["code"], "name": c["name"], "hours": hours,
-                        "prerequisite_note": c["prerequisite_note"]})
+    courses = [{"code": c["code"], "name": c["name"], "hours": c["credit_hours"],
+                "prerequisite_note": c["prerequisite_note"]} for c in parsed["courses"]]
     known = {c["code"] for c in courses}
     program_courses = []
     for g in parsed["groups"]:

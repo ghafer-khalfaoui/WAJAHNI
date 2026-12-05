@@ -35,3 +35,7 @@ See `ISSUES.md`. Biggest gaps: chat and ingest endpoints, schema drift, tenant i
 - Owner DB verified: migrations applied to c7d2f4a8b516, 17 tests passed (incl. drift), GJU seed imported (40/33/69, all `verified=false`).
 - New: rule-based chat endpoint `POST /api/v1/chat/{domain}`; 12 new tests (offline + temp-schema) pass in sandbox. Not yet run on owner's machine.
 - Still open: no DB backup exists; Gemini keys exposed in screenshots (delete/recreate); WJ-001/005/011/020/021.
+
+## Update 2026-12-05
+- Head commit when inspected: `9472883` (program-aware chat). Newer than the notes above: see `NEXT_SESSION.md` and `CHANGELOG.md` for the multi-program work (30 datasets, program resolver).
+- This session (uncommitted, local): `plan_template.py` fallback credits (WJ-032), `scripts/build_gju_program.py`, `tests/test_plan_template.py`. 84 tests pass, 27 skipped (DB tests not runnable here).
