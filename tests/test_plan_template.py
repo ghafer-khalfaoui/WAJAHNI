@@ -50,3 +50,38 @@ def test_the_fallback_never_overrides_a_credit_the_pdf_does_state():
     result = parse_items(ITEMS, fallback_credits={"TS101": 9, "NEE101": 3})
     assert next(c for c in result["courses"] if c["code"] == "TS101")["credit_hours"] == 3
     assert not any("TS101" in w and "taken from" in w for w in result["warnings"])
+
+
+# ---- BSC001: the stage "first part of the bachelor at GJU", required for the exchange semester in
+# Germany. It is a plain-text condition, not a course (WJ-033, explained by the owner 2026-12-05).
+
+def _two_tables(prereq_in_school_table: str, prereq_in_program_table: str) -> list[tuple]:
+    def row(code, prereq):
+        return [code, "Name " + code, "3", "3", "3", "0", "F2F", prereq]
+    return [
+        ("text", "Framework for B.Sc. Degree in Testing"),
+        ("text", "1. University Requirements (3 credit hours)"),
+        ("table", [row("TS101", "-"), ["Total", "3"]]),
+        ("text", "2. School Requirements (6 credit hours)"),
+        ("table", [row("TS201", "TS101"), row("TS301", prereq_in_school_table), ["Total", "6"]]),
+        ("text", "3. Program Requirements (3 credit hours)"),
+        ("table", [row("TS301", prereq_in_program_table), ["Total", "3"]]),
+    ]
+
+
+def test_a_stage_requirement_next_to_a_real_prerequisite_is_not_a_conflict():
+    result = parse_items(_two_tables("TS201", "BSC001"))
+    assert not [w for w in result["warnings"] if "prerequisites differ" in w]
+    course = next(c for c in result["courses"] if c["code"] == "TS301")
+    assert course["prerequisite_note"] == "BSC001"  # kept as a condition, not lost
+    assert {(p["course"], p["prereq"]) for p in result["prerequisites"]} == {("TS201", "TS101"), ("TS301", "TS201")}
+
+
+def test_two_different_real_prerequisites_still_warn():
+    result = parse_items(_two_tables("TS201", "TS101"))
+    assert any("TS301: prerequisites differ" in w for w in result["warnings"])
+
+
+def test_no_prerequisite_in_one_table_and_a_course_in_another_still_warns():
+    result = parse_items(_two_tables("-", "TS201"))
+    assert any("TS301: prerequisites differ" in w for w in result["warnings"])

@@ -321,6 +321,12 @@ def parse_items(items: list[tuple], fallback_credits: dict[str, int] | None = No
     return finish(plan)
 
 
+def _only_conditions(text: str) -> bool:
+    """True for a prerequisite cell with plain-text conditions and no course code ('BSC001'; not '-')."""
+    rows, conditions = parse_prereq_text(text)
+    return not rows and bool(conditions)
+
+
 def finish(plan: _Plan) -> dict:
     """Merge the rows of each course, build prerequisites, cross-check, and return the result.
 
@@ -364,16 +370,22 @@ def finish(plan: _Plan) -> dict:
         if len(norm) > 1 and min(difflib.SequenceMatcher(None, x, y).ratio() for x in norm for y in norm if x < y) < 0.75:
             warnings.append(f"{code}: names differ between tables: " + " | ".join(sorted({r['name'] for r in primary})))
         texts = [r["prereq"] for r in primary if r["prereq"]]
-        if len({prereq_set(t) for t in texts}) > 1:
-            warnings.append(f"{code}: prerequisites differ between tables: " + " | ".join(dict.fromkeys(texts)))
+        # a cell that holds only plain-text conditions (e.g. BSC001, the stage needed for the exchange
+        # semester in Germany) sits next to a real prerequisite without contradicting it
+        comparable = [t for t in texts if not _only_conditions(t)]
+        if len({prereq_set(t) for t in comparable}) > 1:
+            warnings.append(f"{code}: prerequisites differ between tables: " + " | ".join(dict.fromkeys(comparable)))
         chosen = max(texts, key=lambda t: len(prereq_set(t))) if texts else next(
             (r["prereq"] for r in guide if r["prereq"]), "")
-        courses[code] = {"code": code, "name": name, "credit_hours": int(credit), "prereq_text": chosen}
+        conditions = list(dict.fromkeys(c for t in (texts or [chosen]) for c in parse_prereq_text(t)[1]))
+        courses[code] = {"code": code, "name": name, "credit_hours": int(credit), "prereq_text": chosen,
+                         "conditions": conditions}
 
     out_courses, prerequisites = [], []
     for code in sorted(courses):
         info = courses[code]
-        rows, conditions = parse_prereq_text(info["prereq_text"])
+        rows, _ = parse_prereq_text(info["prereq_text"])
+        conditions = info["conditions"]
         for row in rows:
             target = CODE_TYPOS.get(row["code"], row["code"])
             if target != row["code"]:
